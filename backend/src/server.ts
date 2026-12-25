@@ -51,9 +51,13 @@ app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile apps, curl, Postman)
     if (!origin) return callback(null, true);
+    const allowedStrings = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+      .split(',').map(s => s.trim());
     const allowed = [
-      process.env.CORS_ORIGIN || 'http://localhost:5173',
-      // Allow any device on the local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+      ...allowedStrings,
+      // Allow all Vercel preview deployments
+      /^https:\/\/.*\.vercel\.app$/,
+      // Allow any device on the local network
       /^http:\/\/192\.168\.\d{1,3}\.\d{1,3}/,
       /^http:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}/,
       /^http:\/\/172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}/,

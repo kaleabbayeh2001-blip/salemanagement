@@ -543,7 +543,111 @@ async function main() {
     }
   }
 
-  // ── 10. KPI Targets ───────────────────────────────────────────────────────
+  // ── 10. Today's data (Dec 25) — active orders & morning deliveries ────────
+  console.log('📅 Creating today\'s live data...');
+
+  const today = 25;
+  const todayOutlets = [...kirkosOutlets.slice(0, 4), ...boleOutlets.slice(0, 3)];
+
+  for (const outlet of todayOutlets) {
+    const isBole = outlet.routeId === rBole.id;
+    const sp = isBole ? sp2 : sp1;
+    const ob = isBole ? ob2 : ob1;
+    const route = isBole ? rBole : rKirkos;
+
+    const orderNum = nextOrderNum();
+    const existing = await prisma.order.findUnique({ where: { orderNumber: orderNum } });
+    if (existing) continue;
+
+    const orderDate  = dateAt(today, rand(7, 10));
+    const delivDate  = dateAt(today, rand(10, 14));
+    const isWholesale = outlet.outletType === 'WHOLESALE';
+    const unitPrice   = isWholesale ? 220 : 250;
+    const orderProducts = batches.slice(0, rand(2, 4));
+
+    // Morning deliveries already done, afternoon ones still pending
+    const isAlreadyDelivered = delivDate.getHours() <= 12;
+
+    const order = await prisma.order.create({
+      data: {
+        orderNumber:   orderNum,
+        outletId:      outlet.id,
+        orderBookerId: ob.id,
+        salespersonId: sp.id,
+        routeId:       route.id,
+        orderDate,
+        deliveryDate:  delivDate,
+        status:        isAlreadyDelivered ? OrderStatus.DELIVERED : OrderStatus.APPROVED,
+        totalBoxes:    orderProducts.length * 10,
+        totalValue:    orderProducts.length * 10 * unitPrice,
+        items: {
+          create: orderProducts.map(({ product }) => ({
+            productId:  product.id,
+            qtyBoxes:   10,
+            qtyPieces:  0,
+            unitPrice,
+            totalPrice: 10 * unitPrice,
+          })),
+        },
+      },
+      include: { items: true },
+    });
+
+    await prisma.delivery.create({
+      data: {
+        orderId:       order.id,
+        salespersonId: sp.id,
+        scheduledDate: delivDate,
+        deliveredAt:   isAlreadyDelivered ? delivDate : undefined,
+        status:        isAlreadyDelivered ? DeliveryStatus.DELIVERED : DeliveryStatus.IN_TRANSIT,
+        followUpStatus: isAlreadyDelivered ? 'COMPLETED' : 'PENDING',
+        items: {
+          create: order.items.map(item => ({
+            orderItemId:     item.id,
+            originalBoxes:   item.qtyBoxes,
+            adjustedBoxes:   0,
+            additionalBoxes: 0,
+            deliveredBoxes:  isAlreadyDelivered ? item.qtyBoxes : 0,
+            variance:        0,
+            batchId:         batches[0].batch.id,
+          })),
+        },
+      },
+    });
+
+    if (isAlreadyDelivered) {
+      await prisma.cashRecord.create({
+        data: {
+          salespersonId: sp.id,
+          recordDate:    delivDate,
+          cashCollected: order.totalValue,
+          cashDeposited: order.totalValue,
+          bankDeposited: order.totalValue,
+          depositMethod: 'BANK',
+          depositRef:    `CBE-TODAY-${order.orderNumber}`,
+          depositDate:   delivDate,
+          variance:      0,
+        },
+      });
+    }
+  }
+
+  // Today's outlet visits
+  for (const outlet of todayOutlets) {
+    const isBole = outlet.routeId === rBole.id;
+    const sp = isBole ? sp2 : sp1;
+    await prisma.outletVisit.create({
+      data: {
+        outletId:    outlet.id,
+        userId:      sp.id,
+        visitDate:   dateAt(today, rand(8, 11)),
+        isProductive: true,
+        notes:       'Regular visit',
+      },
+    });
+  }
+
+  // ── 11. KPI Targets ───────────────────────────────────────────────────────
   console.log('🎯 Creating KPI targets...');
   const kpiRoles = [UserRole.SALES_PERSON, UserRole.ORDER_BOOKER];
   for (const role of kpiRoles) {

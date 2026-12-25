@@ -1,5 +1,5 @@
 /**
- * Yihun Dms — FIFO Inventory Smoke Tests
+ * STIKA DMS — FIFO Inventory Smoke Tests
  *
  * Run with:  npx ts-node --transpile-only src/test-inventory-fifo.ts
  *
@@ -82,7 +82,7 @@ async function cleanup(opts: {
 // ── Main ───────────────────────────────────────────────────────────────────
 
 async function main() {
-  console.log('\n🧪 Yihun Dms — FIFO Inventory Smoke Tests\n');
+  console.log('\n🧪 STIKA DMS — FIFO Inventory Smoke Tests\n');
 
   // ── Resolve seeded fixtures ────────────────────────────────────────────
   const warehouse = await prisma.warehouse.findFirst();

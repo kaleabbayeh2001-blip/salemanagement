@@ -85,7 +85,7 @@ app.use(morgan('combined', {
 
 // ── Health check ─────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'Yihun Dms API' });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'STIKA DMS API' });
 });
 
 // ── Routes ───────────────────────────────────────
@@ -116,7 +116,7 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 const server = app.listen(Number(PORT), HOST, async () => {
-  logger.info(`Yihun Dms API running on ${HOST}:${PORT} [${process.env.NODE_ENV}]`);
+  logger.info(`STIKA DMS API running on ${HOST}:${PORT} [${process.env.NODE_ENV}]`);
   // Always ensure the hardcoded System Admin account exists.
   await bootstrapAdmin();
   // Start the background scheduler that processes future-dated GINs.

@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'icons/*.png'],
       manifest: {
-        name: 'Yihun DMS — Four P Trading PLC',
-        short_name: 'Yihun DMS',
+        name: 'STIKA DMS — Four P Trading PLC',
+        short_name: 'STIKA DMS',
         description: 'Document Management System for Four P Trading PLC',
         theme_color: '#1d4ed8',
         background_color: '#ffffff',

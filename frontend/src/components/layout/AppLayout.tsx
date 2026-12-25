@@ -113,7 +113,7 @@ export default function AppLayout() {
             <span className="font-bold text-sm" style={{ color: '#0F766E' }}>ST</span>
           </div>
           <div>
-            <div className="text-sm font-bold text-white">Yihun Dms</div>
+            <div className="text-sm font-bold text-white">STIKA DMS</div>
             <div className="text-xs" style={{ color: '#CCFBF1cc' }}>Four P Trading PLC</div>
           </div>
           <button className="ml-auto lg:hidden hover:opacity-70 text-white" onClick={() => setSidebarOpen(false)}>

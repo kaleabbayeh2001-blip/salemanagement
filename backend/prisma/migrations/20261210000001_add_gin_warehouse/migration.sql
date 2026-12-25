@@ -15,10 +15,4 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS "GoodsIssue_warehouseId_idx" ON "GoodsIssue"("warehouseId");
 
--- Backfill: legacy GINs get the approver's primary warehouse as best guess
-UPDATE "GoodsIssue" gi
-SET "warehouseId" = u."warehouseId"
-FROM "User" u
-WHERE gi."approvedById" = u."id"
-  AND gi."warehouseId" IS NULL
-  AND u."warehouseId" IS NOT NULL;
+-- Backfill skipped: fresh database, no existing data to migrate.

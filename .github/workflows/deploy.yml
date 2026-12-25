@@ -1,0 +1,69 @@
+﻿name: Deploy STIKA to VPS
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            cd /var/www/stika
+
+            # Pull latest code — stash any accidental server-side edits first
+            git stash
+            git pull --ff-only origin main
+
+            # ── Backend ────────────────────────────────────────────────
+            cd /var/www/stika/backend
+            npm install
+
+            # Mark all known out-of-band migrations as applied BEFORE
+            # generate and deploy so Prisma doesn't see schema drift.
+            npx prisma migrate resolve --applied 20261207134023_add_warehouse_to_user || true
+            npx prisma migrate resolve --applied 20261209000001_add_user_warehouse_junction || true
+            npx prisma migrate resolve --applied 20261210000001_add_gin_warehouse || true
+
+            # Ensure isVerified columns exist — migrate resolve may have
+            # marked the migration applied without running the SQL on a
+            # previous deploy, so we apply it directly as a safety net.
+            npx prisma db execute --file prisma/migrations/20261211000001_add_outlet_verified/migration.sql || true
+
+            # Regenerate Prisma client after any schema changes
+            npx prisma generate
+
+            # Apply any pending migrations
+            npx prisma migrate deploy
+
+            # Build TypeScript
+            npm run build
+
+            # ── Frontend ───────────────────────────────────────────────
+            cd /var/www/stika/frontend
+
+            # Clean install so new packages (exceljs etc.) are picked up
+            rm -rf node_modules
+            npm install --include=dev
+            npm run build
+
+            # ── Restart & verify ───────────────────────────────────────
+            cd /var/www/stika/backend
+            pm2 restart stika-backend
+            pm2 save
+
+            # Give the process 5 s to start, then confirm it is online
+            sleep 5
+            pm2 show stika-backend | grep -q "online" && echo "✅ Backend is online" || (echo "❌ Backend failed to start" && pm2 logs stika-backend --lines 30 && exit 1)

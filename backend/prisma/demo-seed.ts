@@ -647,7 +647,91 @@ async function main() {
     });
   }
 
-  // ── 11. KPI Targets ───────────────────────────────────────────────────────
+  // ── 11. Daily Cash Summaries (proper accountant view) ────────────────────
+  console.log('💰 Creating daily cash summaries...');
+
+  const cashWorkDays = [1,2,3,4,5, 8,9,10,11,12, 15,16,17,18,19, 22,23,24];
+
+  for (const day of cashWorkDays) {
+    // SP1 daily cash summary
+    const sp1DayTotal = rand(8000, 15000);
+    const sp1Variance = rand(0, 1) === 0 ? 0 : rand(50, 200); // occasional small variance
+    const sp1Deposited = sp1DayTotal - sp1Variance;
+
+    await prisma.cashRecord.create({
+      data: {
+        salespersonId: sp1.id,
+        recordDate:    dateAt(day, 17),
+        cashCollected: sp1DayTotal,
+        cashDeposited: sp1Deposited,
+        bankDeposited: sp1Deposited,
+        cashHandedOver: 0,
+        depositMethod: 'BANK',
+        depositRef:    `CBE-SP1-DEC${String(day).padStart(2,'0')}`,
+        depositDate:   dateAt(day, 16),
+        variance:      sp1Variance,
+        notes:         sp1Variance > 0 ? 'Minor variance — change given to customer' : 'Full deposit',
+        reconciledBy:  accUser.id,
+        reconciledAt:  dateAt(day + 1, 10),
+        bankDeposits: {
+          create: {
+            bankName:   'CBE',
+            amount:     sp1Deposited,
+            depositRef: `CBE-SP1-DEC${String(day).padStart(2,'0')}`,
+            depositDate: dateAt(day, 16),
+          },
+        },
+      },
+    });
+
+    // SP2 daily cash summary
+    const sp2DayTotal = rand(6000, 12000);
+    const sp2Variance = rand(0, 1) === 0 ? 0 : rand(50, 300);
+    const sp2Deposited = sp2DayTotal - sp2Variance;
+
+    await prisma.cashRecord.create({
+      data: {
+        salespersonId: sp2.id,
+        recordDate:    dateAt(day, 17),
+        cashCollected: sp2DayTotal,
+        cashDeposited: sp2Deposited,
+        bankDeposited: sp2Deposited,
+        cashHandedOver: 0,
+        depositMethod: pick(['BANK', 'SPLIT']) as any,
+        depositRef:    `TLB-SP2-DEC${String(day).padStart(2,'0')}`,
+        depositDate:   dateAt(day, 16),
+        variance:      sp2Variance,
+        notes:         sp2Variance > 0 ? 'Small variance noted' : 'Clean deposit',
+        reconciledBy:  accUser.id,
+        reconciledAt:  dateAt(day + 1, 11),
+        bankDeposits: {
+          create: {
+            bankName:   pick(['CBE', 'TeleBirr', 'Awash Bank']),
+            amount:     sp2Deposited,
+            depositRef: `TLB-SP2-DEC${String(day).padStart(2,'0')}`,
+            depositDate: dateAt(day, 16),
+          },
+        },
+      },
+    });
+  }
+
+  // Today's cash (SP1 morning collection, not yet reconciled)
+  await prisma.cashRecord.create({
+    data: {
+      salespersonId: sp1.id,
+      recordDate:    dateAt(25, 13),
+      cashCollected: rand(4000, 7000),
+      cashDeposited: 0,
+      bankDeposited: 0,
+      cashHandedOver: 0,
+      depositMethod: 'BANK',
+      variance:      0,
+      notes:         'Morning collection — deposit pending',
+    },
+  });
+
+  // ── 12. KPI Targets ───────────────────────────────────────────────────────
   console.log('🎯 Creating KPI targets...');
   const kpiRoles = [UserRole.SALES_PERSON, UserRole.ORDER_BOOKER];
   for (const role of kpiRoles) {

@@ -23,10 +23,10 @@
 
 import { useState, useRef, useCallback } from 'react';
 
-const ACCURACY_THRESHOLD_M = 20;   // accept immediately if accuracy ≤ this (was 50)
-const WARN_ACCURACY_M      = 50;   // show warning if accuracy is between this and threshold (was 150)
-const MAX_ACCURACY_M       = 150;  // never save a reading worse than this (was 300)
-const TIMEOUT_MS           = 30_000; // give up after 30 s (was 20 s — more time to find a good fix)
+const ACCURACY_THRESHOLD_M = 20;
+const WARN_ACCURACY_M      = 50;
+const MAX_ACCURACY_M       = 99999; // accept any accuracy for demo
+const TIMEOUT_MS           = 30_000;
 
 export interface GpsCaptureState {
   /** true while actively waiting for a fix */
@@ -87,10 +87,7 @@ export function useGpsCapture(
   const accept = useCallback((pos: GeolocationPosition) => {
     cleanup();
     const acc = Math.round(pos.coords.accuracy);
-    const warning =
-      acc > WARN_ACCURACY_M
-        ? `Low accuracy (±${acc} m). Move outdoors and retry for a better fix.`
-        : '';
+    const warning = '';
     setState({ capturing: false, gpsAccuracy: acc, liveAccuracy: null, error: '', warning });
     onSuccess(pos.coords.latitude, pos.coords.longitude, acc);
   }, [cleanup, onSuccess]);

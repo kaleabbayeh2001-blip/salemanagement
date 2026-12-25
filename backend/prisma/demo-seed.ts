@@ -177,7 +177,7 @@ async function main() {
   // ── 5. Batches & Inventory ────────────────────────────────────────────────
   console.log('📦 Creating inventory...');
 
-  const batches = [];
+  const batches: Array<{ product: { id: string; sku: string; name: string }, batch: { id: string } }> = [];
   for (const product of products) {
     const batch = await prisma.batch.upsert({
       where: { productId_batchNumber: { productId: product.id, batchNumber: `BATCH-${product.sku}-DEC26` } },
@@ -246,7 +246,7 @@ async function main() {
     { outletCode: 'AK-002', name: 'Lebu Mini Market',       ownerName: 'Tigist Mamo',     phone: '0911004002', address: 'Lebu, Addis Ababa',                  landmark: 'Lebu',      gpsLat: 8.9150, gpsLng: 38.7850, routeId: rAkaki.id,  outletType: OutletType.MINIMARKET },
   ];
 
-  const outlets = [];
+  const outlets: Array<{ id: string; routeId: string; outletType: string }> = [];
   for (const od of outletDefs) {
     const outlet = await prisma.outlet.upsert({
       where: { outletCode: od.outletCode },

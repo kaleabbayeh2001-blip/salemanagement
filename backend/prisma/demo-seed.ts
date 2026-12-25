@@ -215,7 +215,7 @@ async function main() {
       const gin = nextGin();
       const exist = await prisma.goodsIssue.findUnique({ where: { ginNumber: gin } });
       if (exist) continue;
-      const isApproved = day < 25;
+      const isApproved = true;
       await prisma.goodsIssue.create({
         data: {
           ginNumber:       gin,

@@ -42,15 +42,4 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- Backfill: every storekeeper that already has a warehouseId gets a primary assignment row
-INSERT INTO "UserWarehouse" ("id", "userId", "warehouseId", "isPrimary", "assignedAt")
-SELECT
-  gen_random_uuid()::text,
-  u."id",
-  u."warehouseId",
-  true,
-  NOW()
-FROM "User" u
-WHERE u."warehouseId" IS NOT NULL
-  AND u."role" = 'STOREKEEPER'
-ON CONFLICT ("userId", "warehouseId") DO NOTHING;
+-- Backfill skipped: fresh database, no existing data to migrate.

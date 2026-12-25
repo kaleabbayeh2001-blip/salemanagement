@@ -271,7 +271,7 @@ async function main() {
     { name: 'Megenagna', code: 'MG' },
   ];
   for (const ld of landmarkDefs) {
-    await prisma.landmark.upsert({ where: { name: ld.name }, update: {}, create: { name: ld.name, code: ld.code, nextSeq: 10 } });
+    await prisma.landmark.upsert({ where: { code: ld.code }, update: {}, create: { name: ld.name, code: ld.code, nextSeq: 10 } });
   }
 
   // ── 8. GINs (Stock issued to salespersons) ────────────────────────────────

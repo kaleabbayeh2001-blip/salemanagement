@@ -174,24 +174,40 @@ export default function LoginPage() {
           {/* Demo credentials */}
           <div className="mt-6 pt-5 border-t border-gray-100">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-              Demo — click to fill
+              Demo Accounts — click to login instantly
             </p>
             <div className="grid grid-cols-2 gap-2">
               {DEMO_CREDENTIALS.map((cred) => (
                 <button
                   key={cred.email}
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setEmail(cred.email);
                     setPassword(cred.password);
                     setError('');
+                    setLoading(true);
+                    try {
+                      const { data } = await api.post<AuthResponse>('/auth/login', {
+                        email: cred.email,
+                        password: cred.password,
+                      });
+                      setAuth(data.user, data.accessToken, data.refreshToken);
+                      navigate(ROLE_HOME[data.user.role]);
+                    } catch (err: any) {
+                      setError(err.response?.data?.error || 'Login failed.');
+                    } finally {
+                      setLoading(false);
+                    }
                   }}
-                  className="text-left px-3 py-2 rounded-xl border border-gray-200 hover:border-teal-400 hover:bg-teal-50 transition-colors"
+                  className="text-left px-3 py-2.5 rounded-xl border-2 border-gray-200 hover:border-teal-500 hover:bg-teal-50 active:scale-95 transition-all duration-150 group"
                 >
-                  <span className="block text-xs font-semibold text-gray-700 leading-tight">
+                  <span className="block text-xs font-bold text-gray-800 leading-tight group-hover:text-teal-700">
                     {cred.label}
                   </span>
-                  <span className="block text-[11px] text-gray-400 truncate">{cred.email}</span>
+                  <span className="block text-[11px] text-gray-400 truncate mt-0.5">{cred.email}</span>
+                  <span className="block text-[10px] text-teal-500 font-semibold mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    Click to login →
+                  </span>
                 </button>
               ))}
             </div>

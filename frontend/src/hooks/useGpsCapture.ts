@@ -23,10 +23,10 @@
 
 import { useState, useRef, useCallback } from 'react';
 
-const ACCURACY_THRESHOLD_M = 20;   // accept immediately if accuracy ≤ this (was 50)
-const WARN_ACCURACY_M      = 50;   // show warning if accuracy is between this and threshold (was 150)
-const MAX_ACCURACY_M       = 150;  // never save a reading worse than this (was 300)
-const TIMEOUT_MS           = 30_000; // give up after 30 s (was 20 s — more time to find a good fix)
+const ACCURACY_THRESHOLD_M = 50;    // accept immediately if accuracy ≤ this
+const WARN_ACCURACY_M      = 200;   // show warning if accuracy is between this and threshold
+const MAX_ACCURACY_M       = 2000;  // accept any reading up to 2000m for demo purposes
+const TIMEOUT_MS           = 30_000;
 
 export interface GpsCaptureState {
   /** true while actively waiting for a fix */

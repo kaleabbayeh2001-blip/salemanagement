@@ -5,6 +5,15 @@ import api from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { AuthResponse, UserRole } from '../../types';
 
+const DEMO_CREDENTIALS = [
+  { label: 'General Manager',  email: 'gm@stika.com',    password: 'Password123!' },
+  { label: 'Sales Person',     email: 'sp1@stika.com',   password: 'Password123!' },
+  { label: 'Order Booker',     email: 'ob1@stika.com',   password: 'Password123!' },
+  { label: 'Accountant',       email: 'acc@stika.com',   password: 'Password123!' },
+  { label: 'Storekeeper',      email: 'store@stika.com', password: 'Password123!' },
+  { label: 'System Admin',     email: 'admin@stika.com', password: 'stika#123456' },
+];
+
 const ROLE_HOME: Record<UserRole, string> = {
   GENERAL_MANAGER: '/dashboard',
   SALES_PERSON: '/sp/dashboard',
@@ -161,6 +170,32 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          {/* Demo credentials */}
+          <div className="mt-6 pt-5 border-t border-gray-100">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
+              Demo — click to fill
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {DEMO_CREDENTIALS.map((cred) => (
+                <button
+                  key={cred.email}
+                  type="button"
+                  onClick={() => {
+                    setEmail(cred.email);
+                    setPassword(cred.password);
+                    setError('');
+                  }}
+                  className="text-left px-3 py-2 rounded-xl border border-gray-200 hover:border-teal-400 hover:bg-teal-50 transition-colors"
+                >
+                  <span className="block text-xs font-semibold text-gray-700 leading-tight">
+                    {cred.label}
+                  </span>
+                  <span className="block text-[11px] text-gray-400 truncate">{cred.email}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
 

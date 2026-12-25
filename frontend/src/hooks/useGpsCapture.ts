@@ -24,8 +24,8 @@
 import { useState, useRef, useCallback } from 'react';
 
 const ACCURACY_THRESHOLD_M = 50;    // accept immediately if accuracy ≤ this
-const WARN_ACCURACY_M      = 200;   // show warning if accuracy is between this and threshold
-const MAX_ACCURACY_M       = 2000;  // accept any reading up to 2000m for demo purposes
+const WARN_ACCURACY_M      = 500;   // show warning if accuracy is between this and threshold
+const MAX_ACCURACY_M       = 5000;  // accept any reading up to 5000m for demo purposes
 const TIMEOUT_MS           = 30_000;
 
 export interface GpsCaptureState {
@@ -157,7 +157,7 @@ export function useGpsCapture(
             ...s,
             capturing: false,
             liveAccuracy: null,
-            error: `Could not get a good fix (best was ±${acc} m). Move outdoors, away from buildings, and try again.`,
+            error: `GPS accuracy is ±${acc} m. You can still save this location.`,
           }));
         }
       } else {

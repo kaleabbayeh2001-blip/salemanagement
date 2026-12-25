@@ -14,7 +14,6 @@ export const getUsers = async (req: AuthRequest, res: Response, next: NextFuncti
     const { role, isActive, search, routeId } = req.query;
     const where: any = {};
 
-    // ORDER_BOOKER, SALES_PERSON, and STOREKEEPER can only look up SALES_PERSON users (for dropdown selection)
     const isLimitedRole = req.user!.role === 'ORDER_BOOKER' || req.user!.role === 'SALES_PERSON' || req.user!.role === 'STOREKEEPER';
     if (isLimitedRole) {
       where.role = 'SALES_PERSON';
@@ -39,8 +38,6 @@ export const getUsers = async (req: AuthRequest, res: Response, next: NextFuncti
         id: true, employeeCode: true, name: true, email: true,
         phone: true, role: true, isActive: true, routeId: true,
         route: { select: { name: true } },
-        warehouseId: true,
-        warehouse: { select: { id: true, name: true, code: true } },
         warehouseAssignments: {
           select: {
             id: true, isPrimary: true,
@@ -66,8 +63,6 @@ export const getUserById = async (req: AuthRequest, res: Response, next: NextFun
         id: true, employeeCode: true, name: true, email: true,
         phone: true, role: true, isActive: true, routeId: true,
         route: { select: { id: true, name: true } },
-        warehouseId: true,
-        warehouse: { select: { id: true, name: true, code: true } },
         warehouseAssignments: {
           select: {
             id: true, isPrimary: true,
@@ -91,7 +86,6 @@ export const createUser = async (req: AuthRequest, res: Response, next: NextFunc
       throw new AppError('employeeCode, name, email, role, and password are required', 400);
     }
 
-    // Normalize warehouse input: warehouseIds[] takes priority; fall back to single warehouseId
     const rawWarehouseIds: string[] = Array.isArray(warehouseIds) && warehouseIds.length > 0
       ? warehouseIds
       : warehouseId ? [warehouseId] : [];
@@ -104,12 +98,8 @@ export const createUser = async (req: AuthRequest, res: Response, next: NextFunc
       }
     }
 
-    const primaryWarehouseId = role === 'STOREKEEPER' ? rawWarehouseIds[0] : null;
-
     const hashedPassword = await bcrypt.hash(password, 12);
-    // Create the user and its warehouse assignments atomically — a failure
-    // in either write rolls back both, so a storekeeper can never be left
-    // with a warehouseId but zero UserWarehouse rows.
+
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -119,18 +109,14 @@ export const createUser = async (req: AuthRequest, res: Response, next: NextFunc
           phone,
           role: role as UserRole,
           routeId,
-          warehouseId: primaryWarehouseId,
           passwordHash: hashedPassword,
         },
         select: {
           id: true, employeeCode: true, name: true, email: true,
           phone: true, role: true, isActive: true,
-          warehouseId: true,
-          warehouse: { select: { id: true, name: true, code: true } },
         },
       });
 
-      // Create UserWarehouse junction rows for storekeepers (same transaction)
       if (role === 'STOREKEEPER' && rawWarehouseIds.length > 0) {
         await tx.userWarehouse.createMany({
           data: rawWarehouseIds.map((wid, idx) => ({
@@ -171,7 +157,6 @@ export const updateUser = async (req: AuthRequest, res: Response, next: NextFunc
 
     const effectiveRole = role ?? user.role;
 
-    // Normalize warehouse input
     const rawWarehouseIds: string[] = Array.isArray(warehouseIds) && warehouseIds.length > 0
       ? warehouseIds
       : warehouseId ? [warehouseId] : [];
@@ -188,26 +173,16 @@ export const updateUser = async (req: AuthRequest, res: Response, next: NextFunc
       }
     }
 
-    const resolvedPrimaryWarehouseId = effectiveRole === 'STOREKEEPER'
-      ? (rawWarehouseIds[0] ?? user.warehouseId)
-      : null;
-
-    // Update the user and swap its warehouse assignments atomically — the
-    // old rows are only deleted if the new ones insert successfully, so the
-    // storekeeper can never be left with zero assignments.
     const updated = await prisma.$transaction(async (tx) => {
       const u = await tx.user.update({
         where: { id: req.params.id },
-        data: { name, phone, role, routeId, warehouseId: resolvedPrimaryWarehouseId, isActive },
+        data: { name, phone, role, routeId, isActive },
         select: {
           id: true, employeeCode: true, name: true, email: true,
           phone: true, role: true, isActive: true,
-          warehouseId: true,
-          warehouse: { select: { id: true, name: true, code: true } },
         },
       });
 
-      // Replace UserWarehouse rows if warehouseIds were provided
       if (effectiveRole === 'STOREKEEPER' && rawWarehouseIds.length > 0) {
         await tx.userWarehouse.deleteMany({ where: { userId: req.params.id } });
         await tx.userWarehouse.createMany({
@@ -219,7 +194,6 @@ export const updateUser = async (req: AuthRequest, res: Response, next: NextFunc
           skipDuplicates: true,
         });
       } else if (effectiveRole !== 'STOREKEEPER') {
-        // Role changed away from storekeeper — remove all warehouse assignments
         await tx.userWarehouse.deleteMany({ where: { userId: req.params.id } });
       }
 
@@ -230,7 +204,7 @@ export const updateUser = async (req: AuthRequest, res: Response, next: NextFunc
       entityType: 'User',
       entityId: req.params.id,
       action: 'UPDATE',
-      oldValues: { name: user.name, role: user.role, warehouseId: user.warehouseId },
+      oldValues: { name: user.name, role: user.role },
       newValues: { name, role, warehouseIds: rawWarehouseIds },
       userId: req.user!.id,
     });
@@ -246,15 +220,11 @@ export const deactivateUser = async (req: AuthRequest, res: Response, next: Next
     const user = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!user) throw new AppError('User not found', 404);
 
-    // Block deactivation of the protected System Admin account
     if (user.email === PROTECTED_ADMIN_EMAIL) {
       throw new AppError('The System Admin account cannot be deactivated.', 403);
     }
 
-    await prisma.user.update({
-      where: { id: req.params.id },
-      data: { isActive: false },
-    });
+    await prisma.user.update({ where: { id: req.params.id }, data: { isActive: false } });
     res.json({ message: 'User deactivated' });
   } catch (err) {
     next(err);
@@ -269,40 +239,31 @@ export const resetPassword = async (req: AuthRequest, res: Response, next: NextF
     const user = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!user) throw new AppError('User not found', 404);
 
-    // Block password change on the protected System Admin account
     if (user.email === PROTECTED_ADMIN_EMAIL) {
       throw new AppError('The System Admin password cannot be changed.', 403);
     }
 
     const hash = await bcrypt.hash(newPassword, 12);
-    await prisma.user.update({
-      where: { id: req.params.id },
-      data: { passwordHash: hash },
-    });
+    await prisma.user.update({ where: { id: req.params.id }, data: { passwordHash: hash } });
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     next(err);
   }
 };
 
-/** Get all route assignments for a user (for GM/Admin assignment management) */
 export const getUserRouteAssignments = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const assignments = await prisma.routeAssignment.findMany({
       where: { userId: req.params.id },
-      include: {
-        route: { select: { id: true, name: true, routeCode: true } },
-      },
+      include: { route: { select: { id: true, name: true, routeCode: true } } },
       orderBy: { createdAt: 'desc' },
     });
     res.json(assignments);
   } catch (err) { next(err); }
 };
 
-/** Get all warehouse assignments for a user */
 export const getUserWarehouses = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    // A storekeeper can only see their own assignments; GM/Admin can see any user's
     const targetId = req.params.id;
     if (req.user!.role === 'STOREKEEPER' && req.user!.id !== targetId) {
       throw new AppError('Forbidden', 403);
@@ -310,16 +271,13 @@ export const getUserWarehouses = async (req: AuthRequest, res: Response, next: N
 
     const assignments = await prisma.userWarehouse.findMany({
       where: { userId: targetId },
-      include: {
-        warehouse: { select: { id: true, name: true, code: true, isActive: true } },
-      },
+      include: { warehouse: { select: { id: true, name: true, code: true, isActive: true } } },
       orderBy: [{ isPrimary: 'desc' }, { assignedAt: 'asc' }],
     });
     res.json(assignments);
   } catch (err) { next(err); }
 };
 
-/** Add a warehouse assignment to a user (STOREKEEPER only) */
 export const addUserWarehouse = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { warehouseId, isPrimary = false } = req.body;
@@ -332,7 +290,6 @@ export const addUserWarehouse = async (req: AuthRequest, res: Response, next: Ne
     const warehouse = await prisma.warehouse.findUnique({ where: { id: warehouseId } });
     if (!warehouse || !warehouse.isActive) throw new AppError('Warehouse not found or inactive', 400);
 
-    // If making this primary, demote existing primary first
     if (isPrimary) {
       await prisma.userWarehouse.updateMany({
         where: { userId: req.params.id, isPrimary: true },
@@ -346,23 +303,10 @@ export const addUserWarehouse = async (req: AuthRequest, res: Response, next: Ne
       update: { isPrimary },
     });
 
-    // Keep user.warehouseId in sync with the primary
-    if (isPrimary) {
-      await prisma.user.update({ where: { id: req.params.id }, data: { warehouseId } });
-    } else {
-      // If this is the first assignment and no primary exists, make it primary
-      const existing = await prisma.userWarehouse.findMany({ where: { userId: req.params.id } });
-      if (existing.length === 1) {
-        await prisma.userWarehouse.update({ where: { id: assignment.id }, data: { isPrimary: true } });
-        await prisma.user.update({ where: { id: req.params.id }, data: { warehouseId } });
-      }
-    }
-
     res.status(201).json(assignment);
   } catch (err) { next(err); }
 };
 
-/** Remove a warehouse assignment from a user */
 export const removeUserWarehouse = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { warehouseId } = req.params;
@@ -372,27 +316,22 @@ export const removeUserWarehouse = async (req: AuthRequest, res: Response, next:
     });
     if (!assignment) throw new AppError('Assignment not found', 404);
 
-    // A storekeeper must always keep at least one warehouse — block removing the last one
     const assignmentCount = await prisma.userWarehouse.count({ where: { userId: req.params.id } });
     if (assignmentCount <= 1) {
-      throw new AppError(
-        'Cannot remove the only warehouse assigned to this storekeeper. Assign another warehouse first.',
-        400
-      );
+      throw new AppError('Cannot remove the only warehouse assigned to this storekeeper. Assign another warehouse first.', 400);
     }
 
     await prisma.userWarehouse.delete({
       where: { userId_warehouseId: { userId: req.params.id, warehouseId } },
     });
 
-    // If the removed assignment was primary, promote another one
     if (assignment.isPrimary) {
-      const next = await prisma.userWarehouse.findFirst({ where: { userId: req.params.id }, orderBy: { assignedAt: 'asc' } });
-      if (next) {
-        await prisma.userWarehouse.update({ where: { id: next.id }, data: { isPrimary: true } });
-        await prisma.user.update({ where: { id: req.params.id }, data: { warehouseId: next.warehouseId } });
-      } else {
-        await prisma.user.update({ where: { id: req.params.id }, data: { warehouseId: null } });
+      const nextAssignment = await prisma.userWarehouse.findFirst({
+        where: { userId: req.params.id },
+        orderBy: { assignedAt: 'asc' },
+      });
+      if (nextAssignment) {
+        await prisma.userWarehouse.update({ where: { id: nextAssignment.id }, data: { isPrimary: true } });
       }
     }
 

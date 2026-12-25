@@ -46,16 +46,13 @@ export const getWarehouseById = async (req: AuthRequest, res: Response, next: Ne
           orderBy: [{ isPrimary: 'desc' }, { assignedAt: 'asc' }],
           select: { isPrimary: true, user: { select: { id: true, name: true, employeeCode: true, isActive: true } } },
         },
-        storekeepers: {
-          select: { id: true, name: true, employeeCode: true, isActive: true },
-        },
       },
     });
     if (!warehouse) throw new AppError('Warehouse not found', 404);
     const { userAssignments, ...rest } = warehouse;
     res.json({
       ...rest,
-      storekeepers: userAssignments.filter(a => a.user.isActive).map(a => a.user),
+      storekeepers: userAssignments.filter((a: any) => a.user.isActive).map((a: any) => a.user),
     });
   } catch (err) { next(err); }
 };

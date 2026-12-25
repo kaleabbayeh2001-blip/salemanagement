@@ -170,34 +170,32 @@ async function main() {
   const kirkosOutlets = outlets.filter(o => o.routeId === rKirkos.id);
   const boleOutlets   = outlets.filter(o => o.routeId === rBole.id);
 
-  // ── 8. Storekeeper: GRN (every Monday + Dec 1) ───────────────────────────
+  // ── 8. Storekeeper: GRN (every working day) ──────────────────────────────
   console.log('📥 GRN (Goods Receipts)...');
-  const grnDays = [1, 7, 8, 14, 15, 21, 22];
-  for (const day of grnDays) {
-    for (const supplier of ['Apex Confectionery PLC', 'Tika Foods PLC']) {
-      const grn = nextGr();
-      const exist = await prisma.goodsReceipt.findUnique({ where: { grNumber: grn } });
-      if (exist) continue;
-      const supplierBatches = supplier === 'Apex Confectionery PLC' ? batches.slice(0, 5) : batches.slice(5);
-      await prisma.goodsReceipt.create({
-        data: {
-          grNumber:     grn,
-          supplierName: supplier,
-          receivedById: store.id,
-          date:         dateAt(day, 8, 30),
-          status:       'APPROVED',
-          notes:        `Weekly delivery — ${supplier}`,
-          items: {
-            create: supplierBatches.map(({ product, batch }) => ({
-              productId: product.id,
-              batchId:   batch.id,
-              qtyBoxes:  rand(100, 200),
-              unitCost:  product.purchase,
-            })),
-          },
+  for (const day of WORK_DAYS) {
+    const supplier = day % 2 === 0 ? 'Apex Confectionery PLC' : 'Tika Foods PLC';
+    const grn  = nextGr();
+    const exist = await prisma.goodsReceipt.findUnique({ where: { grNumber: grn } });
+    if (exist) continue;
+    const supplierBatches = supplier === 'Apex Confectionery PLC' ? batches.slice(0, 5) : batches.slice(5);
+    await prisma.goodsReceipt.create({
+      data: {
+        grNumber:     grn,
+        supplierName: supplier,
+        receivedById: store.id,
+        date:         dateAt(day, 8, 30),
+        status:       day < 25 ? 'APPROVED' : 'PENDING',
+        notes:        `Daily delivery — ${supplier}`,
+        items: {
+          create: supplierBatches.map(({ product, batch }) => ({
+            productId: product.id,
+            batchId:   batch.id,
+            qtyBoxes:  rand(50, 120),
+            unitCost:  product.purchase,
+          })),
         },
-      });
-    }
+      },
+    });
   }
 
   // ── 9. Inventory (warehouse stock) ───────────────────────────────────────
@@ -210,56 +208,34 @@ async function main() {
     });
   }
 
-  // ── 10. GINs (every Monday + Dec 1 to both SPs) ───────────────────────────
+  // ── 10. GINs (daily to both SPs) ─────────────────────────────────────────
   console.log('📤 GIN (Goods Issue Notes)...');
-  const ginDays = [1, 7, 8, 14, 15, 21, 22];
-  for (const day of ginDays) {
+  for (const day of WORK_DAYS) {
     for (const [sp, route] of [[sp1, rKirkos], [sp2, rBole]] as const) {
       const gin = nextGin();
       const exist = await prisma.goodsIssue.findUnique({ where: { ginNumber: gin } });
       if (exist) continue;
+      const isApproved = day < 25;
       await prisma.goodsIssue.create({
         data: {
           ginNumber:       gin,
           salespersonId:   sp.id,
           routeId:         route.id,
-          approvedById:    gm.id,
+          approvedById:    isApproved ? gm.id : undefined,
           warehouseId:     warehouse.id,
           date:            dateAt(day, 7, 0),
-          status:          'APPROVED',
-          storekeeperNote: `Weekly stock issue to ${sp.name}`,
+          status:          isApproved ? 'APPROVED' : 'PENDING',
+          storekeeperNote: isApproved ? `Daily stock issue to ${sp.name}` : 'Prepared — awaiting approval',
           items: {
-            create: batches.slice(0, 6).map(({ product, batch }) => ({
+            create: batches.slice(0, rand(3, 6)).map(({ product, batch }) => ({
               productId: product.id,
               batchId:   batch.id,
-              qtyBoxes:  rand(30, 60),
+              qtyBoxes:  rand(15, 50),
             })),
           },
         },
       });
     }
-  }
-
-  // Pending GIN (today — awaiting approval)
-  const pendingGin = nextGin();
-  const existPending = await prisma.goodsIssue.findUnique({ where: { ginNumber: pendingGin } });
-  if (!existPending) {
-    await prisma.goodsIssue.create({
-      data: {
-        ginNumber:       pendingGin,
-        salespersonId:   sp1.id,
-        routeId:         rKirkos.id,
-        warehouseId:     warehouse.id,
-        date:            dateAt(25, 7, 30),
-        status:          'PENDING',
-        storekeeperNote: 'Stock prepared — awaiting GM approval',
-        items: {
-          create: batches.slice(0, 5).map(({ product, batch }) => ({
-            productId: product.id, batchId: batch.id, qtyBoxes: rand(20, 40),
-          })),
-        },
-      },
-    });
   }
 
   // ── 11. Salesperson Stock ─────────────────────────────────────────────────

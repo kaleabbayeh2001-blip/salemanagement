@@ -33,12 +33,10 @@ model User {
   role          UserRole
   isActive      Boolean   @default(true)
   routeId       String?
-  warehouseId   String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   route               Route?          @relation(fields: [routeId], references: [id])
-  warehouse           Warehouse?      @relation(fields: [warehouseId], references: [id])
   ordersBooked        Order[]         @relation("OrderBooker")
   ordersAssigned      Order[]         @relation("OrderSalesperson")
   deliveries          Delivery[]      @relation("Salesperson")
@@ -65,7 +63,6 @@ model User {
 
   @@index([role])
   @@index([routeId])
-  @@index([warehouseId])
 }
 
 model RefreshToken {
@@ -378,7 +375,6 @@ model Warehouse {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @default(now()) @updatedAt
   inventory   Inventory[]
-  storekeepers User[]
   userAssignments UserWarehouse[]
   goodsIssues GoodsIssue[]
   stockReturns StockReturn[] @relation("StockReturnWarehouse")

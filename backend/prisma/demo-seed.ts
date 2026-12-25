@@ -731,7 +731,62 @@ async function main() {
     },
   });
 
-  // ── 12. KPI Targets ───────────────────────────────────────────────────────
+  // ── 12. Salesperson Stock (Storekeeper view) ─────────────────────────────
+  console.log('📦 Creating salesperson stock...');
+
+  for (const { product, batch } of batches.slice(0, 5)) {
+    await prisma.salespersonStock.upsert({
+      where: { salespersonId_productId_batchId: { salespersonId: sp1.id, productId: product.id, batchId: batch.id } },
+      update: {},
+      create: { salespersonId: sp1.id, productId: product.id, batchId: batch.id, qtyBoxes: rand(10, 30) },
+    });
+    await prisma.salespersonStock.upsert({
+      where: { salespersonId_productId_batchId: { salespersonId: sp2.id, productId: product.id, batchId: batch.id } },
+      update: {},
+      create: { salespersonId: sp2.id, productId: product.id, batchId: batch.id, qtyBoxes: rand(10, 30) },
+    });
+  }
+
+  // ── 13. Outlet Visits (Order Booker view) ─────────────────────────────────
+  console.log('🚶 Creating outlet visits...');
+
+  for (const day of [1,2,3,4,5,8,9,10,11,12,15,16,17,18,19,22,23,24]) {
+    for (const outlet of kirkosOutlets.slice(0, 5)) {
+      const existing = await prisma.outletVisit.findFirst({
+        where: { outletId: outlet.id, userId: ob1.id, visitDate: { gte: dateAt(day, 0), lt: dateAt(day + 1, 0) } },
+      });
+      if (!existing) {
+        await prisma.outletVisit.create({
+          data: { outletId: outlet.id, userId: ob1.id, visitDate: dateAt(day, rand(8, 12)), isProductive: Math.random() > 0.2 },
+        });
+      }
+    }
+    for (const outlet of boleOutlets.slice(0, 4)) {
+      const existing = await prisma.outletVisit.findFirst({
+        where: { outletId: outlet.id, userId: ob2.id, visitDate: { gte: dateAt(day, 0), lt: dateAt(day + 1, 0) } },
+      });
+      if (!existing) {
+        await prisma.outletVisit.create({
+          data: { outletId: outlet.id, userId: ob2.id, visitDate: dateAt(day, rand(8, 12)), isProductive: Math.random() > 0.2 },
+        });
+      }
+    }
+  }
+
+  // ── 14. Stock Alerts (Storekeeper view) ───────────────────────────────────
+  console.log('⚠️  Creating stock alerts...');
+
+  for (const { product, batch } of batches.slice(0, 2)) {
+    const existing = await prisma.stockAlert.findFirst({ where: { salespersonId: sp1.id, productId: product.id, isResolved: false } });
+    if (!existing) {
+      await prisma.stockAlert.create({
+        data: { salespersonId: sp1.id, productId: product.id, currentBoxes: 5, minimumBoxes: 10, isResolved: false },
+      });
+    }
+  }
+
+  // ── 15. KPI Targets ───────────────────────────────────────────────────────
+  console.log('🎯 Creating KPI targets...');
   console.log('🎯 Creating KPI targets...');
   const kpiRoles = [UserRole.SALES_PERSON, UserRole.ORDER_BOOKER];
   for (const role of kpiRoles) {

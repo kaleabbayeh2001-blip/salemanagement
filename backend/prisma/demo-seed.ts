@@ -747,7 +747,173 @@ async function main() {
     });
   }
 
-  // ── 13. Outlet Visits (Order Booker view) ─────────────────────────────────
+  // ── 13. Full Storekeeper Data ─────────────────────────────────────────────
+  console.log('🏭 Creating storekeeper GRN, GIN, stock returns...');
+
+  // Multiple GRNs throughout December (weekly deliveries from supplier)
+  const grnDays = [1, 8, 15, 22];
+  const suppliers = ['Apex Confectionery PLC', 'Tika Foods PLC'];
+
+  for (const day of grnDays) {
+    for (const supplier of suppliers) {
+      const grNumber = nextGrNum();
+      const existingGr = await prisma.goodsReceipt.findUnique({ where: { grNumber } });
+      if (!existingGr) {
+        const supplierBatches = supplier === 'Apex Confectionery PLC'
+          ? batches.slice(0, 5)
+          : batches.slice(5, 8);
+
+        await prisma.goodsReceipt.create({
+          data: {
+            grNumber,
+            supplierName: supplier,
+            receivedById: storeUser.id,
+            date:         dateAt(day, 8, 30),
+            status:       'APPROVED',
+            notes:        `Weekly stock delivery — ${supplier}`,
+            items: {
+              create: supplierBatches.map(({ product, batch }) => ({
+                productId: product.id,
+                batchId:   batch.id,
+                qtyBoxes:  rand(80, 150),
+                unitCost:  rand(100, 190),
+              })),
+            },
+          },
+        });
+
+        // Update inventory for each received product
+        for (const { product, batch } of supplierBatches) {
+          await prisma.inventory.upsert({
+            where: { productId_batchId_warehouseId: { productId: product.id, batchId: batch.id, warehouseId: warehouse.id } },
+            update: { qtyBoxes: { increment: rand(80, 150) } },
+            create: { productId: product.id, batchId: batch.id, warehouseId: warehouse.id, qtyBoxes: rand(80, 150), receivedAt: dateAt(day, 8) },
+          });
+        }
+      }
+    }
+  }
+
+  // Weekly GINs to both salespersons
+  const ginDays = [1, 8, 15, 22];
+  for (const day of ginDays) {
+    // GIN to SP1
+    const gin = nextGinNum();
+    const existingGin = await prisma.goodsIssue.findUnique({ where: { ginNumber: gin } });
+    if (!existingGin) {
+      await prisma.goodsIssue.create({
+        data: {
+          ginNumber:    gin,
+          salespersonId: sp1.id,
+          routeId:      rKirkos.id,
+          approvedById: gmUser.id,
+          warehouseId:  warehouse.id,
+          date:         dateAt(day, 7, 0),
+          status:       'APPROVED',
+          storekeeperNote: 'Stock issued for weekly route coverage',
+          items: {
+            create: batches.slice(0, 5).map(({ product, batch }) => ({
+              productId: product.id,
+              batchId:   batch.id,
+              qtyBoxes:  rand(30, 60),
+            })),
+          },
+        },
+      });
+    }
+
+    // GIN to SP2
+    const gin2 = nextGinNum();
+    const existingGin2 = await prisma.goodsIssue.findUnique({ where: { ginNumber: gin2 } });
+    if (!existingGin2) {
+      await prisma.goodsIssue.create({
+        data: {
+          ginNumber:    gin2,
+          salespersonId: sp2.id,
+          routeId:      rBole.id,
+          approvedById: gmUser.id,
+          warehouseId:  warehouse.id,
+          date:         dateAt(day, 7, 30),
+          status:       'APPROVED',
+          storekeeperNote: 'Stock issued for Bole route',
+          items: {
+            create: batches.slice(0, 5).map(({ product, batch }) => ({
+              productId: product.id,
+              batchId:   batch.id,
+              qtyBoxes:  rand(25, 50),
+            })),
+          },
+        },
+      });
+    }
+
+    // Pending GIN (waiting approval) — only for last week
+    if (day === 22) {
+      const pendingGin = nextGinNum();
+      const existingPending = await prisma.goodsIssue.findUnique({ where: { ginNumber: pendingGin } });
+      if (!existingPending) {
+        await prisma.goodsIssue.create({
+          data: {
+            ginNumber:    pendingGin,
+            salespersonId: sp1.id,
+            routeId:      rKirkos.id,
+            warehouseId:  warehouse.id,
+            date:         dateAt(24, 16, 0),
+            status:       'PENDING',
+            storekeeperNote: 'Prepared and ready — awaiting GM approval',
+            items: {
+              create: batches.slice(0, 4).map(({ product, batch }) => ({
+                productId: product.id,
+                batchId:   batch.id,
+                qtyBoxes:  rand(20, 40),
+              })),
+            },
+          },
+        });
+      }
+    }
+  }
+
+  // Stock Returns from SP1 (end of week returns)
+  const returnDays = [5, 12, 19];
+  for (const day of returnDays) {
+    const retNumber = nextReturnNum();
+    const existingRet = await prisma.stockReturn.findUnique({ where: { returnNumber: retNumber } });
+    if (!existingRet) {
+      await prisma.stockReturn.create({
+        data: {
+          returnNumber:  retNumber,
+          salespersonId: sp1.id,
+          status:        day === 19 ? 'PENDING' : 'CONFIRMED',
+          warehouseId:   warehouse.id,
+          storekeperId:  storeUser.id,
+          spNote:        'End of week unsold stock return',
+          storekeeperNote: day === 19 ? undefined : 'Goods received in good condition',
+          reviewedById:  day === 19 ? undefined : storeUser.id,
+          reviewedAt:    day === 19 ? undefined : dateAt(day, 14),
+          createdAt:     dateAt(day, 13),
+          items: {
+            create: batches.slice(0, 3).map(({ product }) => ({
+              productId:    product.id,
+              requestedQty: rand(5, 15),
+              confirmedQty: day === 19 ? undefined : rand(5, 15),
+            })),
+          },
+        },
+      });
+    }
+  }
+
+  // Update warehouse inventory to realistic end-of-month levels
+  for (const { product, batch } of batches) {
+    await prisma.inventory.upsert({
+      where: { productId_batchId_warehouseId: { productId: product.id, batchId: batch.id, warehouseId: warehouse.id } },
+      update: { qtyBoxes: rand(120, 300), qtyPieces: rand(5000, 15000) },
+      create: { productId: product.id, batchId: batch.id, warehouseId: warehouse.id, qtyBoxes: rand(120, 300), qtyPieces: rand(5000, 15000), receivedAt: dateAt(1, 8) },
+    });
+  }
+
+  // ── 14. Outlet Visits (Order Booker view) ─────────────────────────────────
   console.log('🚶 Creating outlet visits...');
 
   for (const day of [1,2,3,4,5,8,9,10,11,12,15,16,17,18,19,22,23,24]) {
